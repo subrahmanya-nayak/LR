@@ -1,0 +1,125 @@
+# Default Tool Configuration for Long-Read RNA-seq Pipeline
+# 
+# This file provides sensible defaults for all tool parameters.
+# Users can override specific parameters by providing their own YAML file.
+#
+# Usage: --tools_config /path/to/custom_config.yaml
+# Validate: yamllint -d relaxed tools_default.yaml
+
+# Configuration metadata
+config_version: "1.0.0"
+config_name: "default"
+config_description: "Default parameters for long-read RNA-seq analysis"
+
+# =====================================
+# ALIGNMENT TOOLS
+# =====================================
+minimap2:
+  # These will be automatically set based on platform/library unless overridden
+  preset: "auto"                    # Auto-select based on data type
+  kmer_size: "auto"                 # 14 for directRNA, 15 for others  
+  bandwidth: 500                    # Alignment bandwidth
+  max_intron_length: 200000         # Maximum intron size
+  secondary_alignments: 5           # Number of secondary alignments
+  strand_specific: false            # Strand-specific alignment
+  junction_bonus: 0                 # Bonus for canonical splice sites
+
+graphmap2:
+  sensitivity: "high"               # Alignment sensitivity 
+  min_identity: 0.75               # Minimum alignment identity
+
+# =====================================
+# FLAIR SUITE
+# =====================================
+flair:
+  align:
+    nvrna: true                     # Non-variant RNA mode
+    sam_format: false               # Output BED instead of SAM
+    quality_cutoff: 1               # Minimum mapping quality
+    coverage_cutoff: 3              # Minimum coverage
+    
+  correct:
+    stringent: false                # Use standard correction
+    support_threshold: 3            # Minimum read support
+    window_size: 30                 # Splice site correction window
+    
+  collapse:
+    stringent: false                # Use standard collapsing
+    support_threshold: 3            # Minimum read support for isoforms
+    
+  quantify:
+    trust_ends: false               # Don't trust transcript ends
+    generate_map: true              # Generate read mapping
+    check_splice: true              # Check splice consistency
+
+# =====================================
+# QUANTIFICATION TOOLS
+# =====================================
+bambu:
+  # Discovery parameters
+  novel_discovery: true             # Enable novel transcript discovery
+  min_read_support: 2               # Min reads for novel transcripts
+  min_read_fraction: 0.05           # Min fraction for novel transcripts
+  max_distance: 35                  # Max distance for extending annotations
+  track_reads: false                # Don't track individual reads
+  
+  # Quality filtering  
+  min_mapping_quality: 1            # Minimum mapping quality
+  min_transcript_length: 200        # Minimum transcript length
+
+stringtie:
+  min_abundance: 0.1                # Minimum FPKM
+  min_junction_coverage: 1          # Minimum junction coverage
+  min_length: 200                   # Minimum transcript length
+
+# =====================================
+# QUALITY CONTROL TOOLS
+# =====================================
+chopper:
+  min_quality: 10                   # Minimum average quality
+  min_length: 250                   # Minimum read length
+  max_length: null                  # No maximum length limit
+  head_crop: 0                      # Bases to remove from start
+  tail_crop: 0                      # Bases to remove from end
+
+cutadapt:
+  polya_length: 10                  # Minimum poly-A length to trim
+  polya_mismatch: 0.1              # Allowed mismatch in poly-A
+  min_length_after_trim: 200        # Minimum length after trimming
+
+# =====================================
+# VARIANT CALLING
+# =====================================
+medaka:
+  model: "r1041_e82_400bps_hac_v4.2.0"  # Default model
+  batch_size: 100                   # Inference batch size
+
+sniffles:
+  min_support: 2                    # Minimum SV support
+  min_length: 50                    # Minimum SV length
+  max_distance: 1000                # Max distance for clustering
+
+# =====================================
+# QUALITY ASSESSMENT
+# =====================================
+sqanti3:
+  coverage_threshold: 0.9           # Coverage threshold
+  min_ref_length: 200              # Minimum reference length
+  skip_orphan: true                # Skip orphan analysis
+  report_html: true                # Generate HTML report
+
+# =====================================
+# PACBIO-SPECIFIC TOOLS
+# =====================================
+pacbio:
+  ccs:
+    min_passes: 3                   # Minimum CCS passes
+    min_predicted_accuracy: 0.9     # Minimum predicted accuracy
+    
+  quality_control:
+    min_length: 300                 # Minimum read length
+    max_length: 50000              # Maximum read length
+    
+  adapter_removal:
+    min_adapter_length: 20          # Minimum adapter length for detection
+    adapter_mismatch: 0.1          # Allowed adapter mismatch rate

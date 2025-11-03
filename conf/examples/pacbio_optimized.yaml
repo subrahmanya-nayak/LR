@@ -1,0 +1,79 @@
+# PacBio Iso-Seq Optimized Configuration
+#
+# This configuration is optimized for PacBio Iso-Seq data characteristics:
+# - Higher accuracy reads
+# - Different error profiles compared to ONT
+# - CCS consensus reads
+#
+# Best for: PacBio Iso-Seq data analysis
+# Validate: yamllint -d relaxed pacbio_optimized.yaml
+
+# Configuration metadata
+config_version: "1.0.0"
+config_name: "pacbio_optimized"
+config_description: "Optimized parameters for PacBio Iso-Seq data analysis"
+
+# PacBio-optimized alignment
+minimap2:
+  preset: "asm20"                   # PacBio preset for high accuracy
+  kmer_size: 19                     # Larger k-mer for PacBio
+  bandwidth: 2000                   # Wider bandwidth for PacBio
+  secondary_alignments: 5           # Standard secondary alignments
+
+# PacBio-specific quality control  
+chopper:
+  min_quality: 12                   # Higher quality threshold for CCS
+  min_length: 300                   # Longer minimum for Iso-Seq
+  max_length: 15000                 # Reasonable upper limit for transcripts
+  
+# Optimized for PacBio error characteristics
+flair:
+  align:
+    quality_cutoff: 10              # Higher quality for CCS reads
+    coverage_cutoff: 3              # Standard coverage
+    
+  correct:
+    stringent: false                # PacBio has different error profile
+    support_threshold: 3            # Standard support
+    window_size: 40                 # Larger window for PacBio
+    
+  collapse:
+    stringent: false                # Standard collapsing
+    support_threshold: 3            # Standard support
+    max_ends_distance: 150          # Larger distance for PacBio
+    max_gap: 150                    # Larger gap tolerance
+
+# PacBio quantification settings
+bambu:
+  novel_discovery: true             # Good for PacBio full-length
+  min_read_support: 2               # Standard support
+  min_read_fraction: 0.05           # Standard fraction
+  max_distance: 40                  # PacBio-appropriate distance
+  min_mapping_quality: 5            # Moderate quality threshold
+  min_transcript_length: 300        # Longer minimum for Iso-Seq
+
+# PacBio-specific processing
+pacbio:
+  ccs:
+    min_passes: 3                   # Standard CCS passes
+    min_predicted_accuracy: 0.9     # High accuracy requirement
+    
+  quality_control:
+    min_length: 300                 # Minimum Iso-Seq length
+    max_length: 15000              # Maximum reasonable transcript
+    
+  adapter_removal:
+    min_adapter_length: 20          # Standard adapter detection
+    adapter_mismatch: 0.1           # Low mismatch for adapters
+
+# Quality assessment for PacBio
+sqanti3:
+  coverage_threshold: 0.9           # High coverage for full-length
+  min_ref_length: 300              # Longer minimum for Iso-Seq
+  skip_orphan: false               # Include orphan analysis
+
+# Comments for users:
+# - Optimized for PacBio CCS reads with high accuracy
+# - Takes advantage of full-length transcript characteristics
+# - May need adjustment for older PacBio chemistries
+# - Good balance of sensitivity and specificity for Iso-Seq

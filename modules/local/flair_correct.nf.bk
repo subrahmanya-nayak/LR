@@ -1,0 +1,29 @@
+process FLAIR_CORRECT {
+    tag "$meta.id"
+    label 'process_medium'
+
+    
+    container "${workflow.containerEngine == 'singularity' && !task.ext.singularity_pull_docker_container ?
+        'https://depot.galaxyproject.org/singularity/flair:2.0.0--pyhdfd78af_1' :
+        'quay.io/biocontainers/flair:2.0.0--pyhdfd78af_1' }"
+
+    input:
+    tuple val(meta), path(fasta), path(gtf), path(sizes), path(bed12)
+    output:
+    path("${meta.id}_all_corrected.bed"), emit: flair_corrected_bed
+    path "versions.yml", emit: versions
+
+    when:
+    task.ext.when == null || task.ext.when
+
+    script:
+    """
+    flair correct -g $fasta -q $bed12 -f $gtf -o ${meta.id} 
+
+    cat <<-END_VERSIONS > versions.yml
+    "${task.process}":
+        flair: \$(flair --version 2>&1)
+    END_VERSIONS
+    """
+}
+

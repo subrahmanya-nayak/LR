@@ -1,0 +1,478 @@
+# YAML Configuration Schema for Long-Read RNA-seq Pipeline
+# This defines the structure and available parameters for all tools
+
+# =====================================
+# PLATFORM-SPECIFIC CONFIGURATIONS
+# =====================================
+platforms:
+  ont:
+    directrna:
+      description: "Oxford Nanopore Direct RNA sequencing"
+      recommended_tools: ["flair", "bambu"]
+      
+    cdna:
+      description: "Oxford Nanopore cDNA sequencing"  
+      recommended_tools: ["flair", "bambu", "stringtie"]
+      
+  pacbio:
+    cdna:
+      description: "PacBio cDNA/Iso-Seq sequencing"
+      recommended_tools: ["flair", "bambu"]
+
+# =====================================
+# TOOL CONFIGURATIONS
+# =====================================
+tools:
+  
+  # ALIGNMENT TOOLS
+  minimap2:
+    description: "Versatile alignment tool for long reads"
+    parameters:
+      # Core alignment parameters
+      preset:
+        type: "string"
+        default: "auto"  # Will be set based on platform/library
+        options: ["auto", "map-ont", "splice", "asm5", "asm10", "asm20"]
+        description: "Alignment preset for different data types"
+        
+      kmer_size:
+        type: "integer"
+        default: "auto"  # 14 for direct RNA, 15 for others
+        min: 10
+        max: 28
+        description: "K-mer size for indexing"
+        
+      bandwidth:
+        type: "integer"
+        default: 500
+        min: 100
+        max: 2000
+        description: "Bandwidth for chaining"
+        
+      max_intron_length:
+        type: "integer"
+        default: 200000
+        min: 1000
+        max: 1000000
+        description: "Maximum intron length for spliced alignment"
+        
+      secondary_alignments:
+        type: "integer" 
+        default: 5
+        min: 0
+        max: 20
+        description: "Maximum number of secondary alignments"
+        
+      strand_specific:
+        type: "boolean"
+        default: false
+        description: "Assume strand-specific library prep"
+        
+      junction_bonus:
+        type: "integer"
+        default: 0
+        min: 0
+        max: 100
+        description: "Bonus score for canonical splicing"
+
+  graphmap2:
+    description: "Graph-based alignment for long reads"
+    parameters:
+      sensitivity:
+        type: "string"
+        default: "high"
+        options: ["low", "medium", "high", "ultra"]
+        description: "Alignment sensitivity vs speed tradeoff"
+        
+      min_identity:
+        type: "float"
+        default: 0.75
+        min: 0.5
+        max: 1.0
+        description: "Minimum alignment identity"
+
+  # FLAIR SUITE
+  flair:
+    align:
+      description: "FLAIR read alignment"
+      parameters:
+        nvrna:
+          type: "boolean"
+          default: true
+          description: "Use non-variant RNA mode"
+          
+        sam_format:
+          type: "boolean" 
+          default: false
+          description: "Output SAM instead of BED"
+          
+        quality_cutoff:
+          type: "integer"
+          default: 1
+          min: 0
+          max: 50
+          description: "Minimum mapping quality"
+          
+        coverage_cutoff:
+          type: "integer"
+          default: 3
+          min: 1
+          max: 100
+          description: "Minimum coverage for alignment"
+
+    correct:
+      description: "FLAIR error correction"
+      parameters:
+        stringent:
+          type: "boolean"
+          default: false
+          description: "Use stringent correction mode"
+          
+        support_threshold:
+          type: "integer"
+          default: 3
+          min: 1
+          max: 20
+          description: "Minimum read support for correction"
+          
+        window_size:
+          type: "integer"
+          default: 30
+          min: 10
+          max: 100
+          description: "Window size for splice site correction"
+
+    collapse:
+      description: "FLAIR isoform discovery"
+      parameters:
+        stringent:
+          type: "boolean"
+          default: false
+          description: "Use stringent collapsing"
+          
+        support_threshold:
+          type: "integer"
+          default: 3
+          min: 1
+          max: 20
+          description: "Minimum read support for isoforms"
+          
+        max_ends_distance:
+          type: "integer"
+          default: 100
+          min: 10
+          max: 500
+          description: "Maximum distance for transcript end merging"
+          
+        max_gap:
+          type: "integer"
+          default: 100
+          min: 10
+          max: 1000
+          description: "Maximum gap size for exon merging"
+
+    quantify:
+      description: "FLAIR transcript quantification"
+      parameters:
+        trust_ends:
+          type: "boolean"
+          default: false
+          description: "Trust transcript end annotations"
+          
+        generate_map:
+          type: "boolean"
+          default: true
+          description: "Generate read-to-transcript mapping"
+          
+        check_splice:
+          type: "boolean"
+          default: true
+          description: "Check splice site consistency"
+
+  # QUANTIFICATION TOOLS
+  bambu:
+    description: "Context-aware transcript discovery and quantification"
+    parameters:
+      # Discovery parameters
+      novel_discovery:
+        type: "boolean"
+        default: true
+        description: "Enable novel transcript discovery"
+        
+      min_read_support:
+        type: "integer"
+        default: 2
+        min: 1
+        max: 20
+        description: "Minimum reads supporting novel transcript"
+        
+      min_read_fraction:
+        type: "float"
+        default: 0.05
+        min: 0.01
+        max: 0.5
+        description: "Minimum fraction of reads for novel transcript"
+        
+      max_distance:
+        type: "integer"
+        default: 35
+        min: 10
+        max: 100
+        description: "Maximum distance for extending annotations"
+        
+      track_reads:
+        type: "boolean"
+        default: false
+        description: "Track individual read assignments"
+        
+      # Quality filtering
+      min_mapping_quality:
+        type: "integer"
+        default: 1
+        min: 0
+        max: 60
+        description: "Minimum mapping quality for reads"
+        
+      min_transcript_length:
+        type: "integer"
+        default: 200
+        min: 50
+        max: 2000
+        description: "Minimum transcript length"
+
+  stringtie:
+    description: "Transcript assembly and quantification"
+    parameters:
+      min_abundance:
+        type: "float"
+        default: 0.1
+        min: 0.01
+        max: 10.0
+        description: "Minimum transcript abundance (FPKM)"
+        
+      min_junction_coverage:
+        type: "integer"
+        default: 1
+        min: 1
+        max: 20
+        description: "Minimum junction coverage"
+        
+      min_length:
+        type: "integer"
+        default: 200
+        min: 50
+        max: 2000
+        description: "Minimum transcript length"
+
+  # QUALITY CONTROL TOOLS
+  chopper:
+    description: "Quality and length filtering for long reads"
+    parameters:
+      min_quality:
+        type: "integer"
+        default: 10
+        min: 1
+        max: 30
+        description: "Minimum average quality score"
+        
+      min_length:
+        type: "integer"
+        default: 250
+        min: 50
+        max: 5000
+        description: "Minimum read length"
+        
+      max_length:
+        type: "integer"
+        default: null
+        min: 1000
+        max: 100000
+        description: "Maximum read length (null = no limit)"
+        
+      head_crop:
+        type: "integer"
+        default: 0
+        min: 0
+        max: 100
+        description: "Bases to remove from read start"
+        
+      tail_crop:
+        type: "integer"
+        default: 0
+        min: 0
+        max: 100
+        description: "Bases to remove from read end"
+
+  cutadapt:
+    description: "Adapter and poly-A trimming"
+    parameters:
+      polya_length:
+        type: "integer"
+        default: 10
+        min: 5
+        max: 50
+        description: "Minimum poly-A length to trim"
+        
+      polya_mismatch:
+        type: "float"
+        default: 0.1
+        min: 0.0
+        max: 0.5
+        description: "Allowed mismatch rate in poly-A"
+        
+      min_length_after_trim:
+        type: "integer"
+        default: 200
+        min: 50
+        max: 1000
+        description: "Minimum length after trimming"
+
+  # VARIANT CALLING
+  medaka:
+    description: "Neural network variant calling for ONT"
+    parameters:
+      model:
+        type: "string"
+        default: "r1041_e82_400bps_hac_v4.2.0"
+        description: "Medaka model for basecalling chemistry"
+        
+      batch_size:
+        type: "integer"
+        default: 100
+        min: 50
+        max: 500
+        description: "Batch size for inference"
+
+  sniffles:
+    description: "Structural variant calling"
+    parameters:
+      min_support:
+        type: "integer"
+        default: 2
+        min: 1
+        max: 20
+        description: "Minimum read support for SV"
+        
+      min_length:
+        type: "integer"
+        default: 50
+        min: 10
+        max: 1000
+        description: "Minimum SV length"
+        
+      max_distance:
+        type: "integer"
+        default: 1000
+        min: 100
+        max: 10000
+        description: "Maximum distance for clustering"
+
+  # QUALITY ASSESSMENT
+  sqanti3:
+    description: "Transcript isoform quality assessment"
+    parameters:
+      coverage_threshold:
+        type: "float"
+        default: 0.9
+        min: 0.5
+        max: 1.0
+        description: "Coverage threshold for classification"
+        
+      min_ref_length:
+        type: "integer"
+        default: 200
+        min: 50
+        max: 1000
+        description: "Minimum reference transcript length"
+        
+      skip_orphan:
+        type: "boolean"
+        default: true
+        description: "Skip orphan transcript analysis"
+        
+      report_html:
+        type: "boolean"
+        default: true
+        description: "Generate HTML report"
+
+# =====================================
+# USE CASE PRESETS
+# =====================================
+presets:
+  discovery_sensitive:
+    description: "Maximize novel transcript discovery sensitivity"
+    overrides:
+      bambu:
+        min_read_support: 1
+        min_read_fraction: 0.01
+        max_distance: 50
+      flair:
+        collapse:
+          support_threshold: 1
+          stringent: false
+      chopper:
+        min_quality: 7
+        min_length: 200
+
+  discovery_stringent:
+    description: "Stringent novel transcript discovery"
+    overrides:
+      bambu:
+        min_read_support: 5
+        min_read_fraction: 0.1
+        max_distance: 25
+      flair:
+        collapse:
+          support_threshold: 5
+          stringent: true
+      chopper:
+        min_quality: 12
+        min_length: 300
+
+  quantification_fast:
+    description: "Fast quantification with known annotations"
+    overrides:
+      bambu:
+        novel_discovery: false
+        track_reads: false
+      minimap2:
+        secondary_alignments: 0
+        bandwidth: 200
+
+  high_accuracy:
+    description: "Maximum accuracy settings"
+    overrides:
+      minimap2:
+        bandwidth: 1000
+        secondary_alignments: 10
+      graphmap2:
+        sensitivity: "ultra"
+      chopper:
+        min_quality: 15
+        min_length: 500
+      
+  pacbio_optimized:
+    description: "Optimized settings for PacBio data"
+    overrides:
+      minimap2:
+        preset: "asm20"
+        kmer_size: 19
+      chopper:
+        min_quality: 12
+        min_length: 300
+      flair:
+        align:
+          quality_cutoff: 10
+
+  ont_directrna_optimized:
+    description: "Optimized for ONT Direct RNA"
+    overrides:
+      minimap2:
+        preset: "splice"
+        kmer_size: 14
+        strand_specific: true
+      chopper:
+        min_quality: 8
+        min_length: 200
+        head_crop: 10
+        tail_crop: 10

@@ -1,0 +1,7 @@
+group,replicate,barcode,input_file,fasta,gtf,platform,librarytype,shortread,
+Sample1,1,,ENCFF455RXJ_barcode1000_reads.fastq,genome.fasta,transcript.gtf,pacbio,cdna,/lrlhps/scratch/l075178/test/shortreadSJ.out.tab
+Sample2,1,,ENCFF455RXJ_barcode1000_reads.fastq,genome.fasta,transcript.gtf,pacbio,cdna,/lrlhps/scratch/l075178/test/shortreadSJ.out.tab
+Sample3,1,,input1.fastq,genome.fasta,transcript.gtf,ont,drna,/lrlhps/scratch/l075178/test/shortreadSJ.out.tab
+Sample4,1,,input2.fastq,genome.fasta,transcript.gtf,ont,drna,/lrlhps/scratch/l075178/test/shortreadSJ.out.tab
+Sample5,1,,input3.fastq,genome.fasta,transcript.gtf,ont,drna,/lrlhps/scratch/l075178/test/shortreadSJ.out.tab
+Sample6,1,,ENCFF180OMN_cdna10000.fastq,genome.fasta,transcript.gtf,ont,cdna,/lrlhps/scratch/l075178/test/shortreadSJ.out.tab

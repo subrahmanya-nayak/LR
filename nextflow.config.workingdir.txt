@@ -1,0 +1,11 @@
+nextflow.enable.dsl=2
+process {
+    executor = 'sge'
+    penv ='smp' 
+}
+process {
+  withName: CUTADAPT_POLYA {
+    conda = true
+  }
+}
+

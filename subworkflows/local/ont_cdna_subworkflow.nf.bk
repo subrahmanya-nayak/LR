@@ -1,0 +1,309 @@
+include { GET_TEST_DATA         } from '../../modules/local/get_test_data'
+include { GET_NANOLYSE_FASTA    } from '../../modules/local/get_nanolyse_fasta'
+include { QCAT                  } from '../../modules/local/qcat'
+include { BAM_RENAME            } from '../../modules/local/bam_rename'
+include { BAMBU                 } from '../../modules/local/bambu'
+include { MULTIQC               } from '../../modules/local/multiqc'
+
+/*
+ * SUBWORKFLOW: Consisting of a mix of local and nf-core/modules
+ */
+
+include { INPUT_CHECK                      } from '../../subworkflows/local/input_check'
+include { PREPARE_GENOME                   } from '../../subworkflows/local/prepare_genome'
+include { QCFASTQ_NANOPLOT_FASTQC          } from '../../subworkflows/local/qcfastq_nanoplot_fastqc'
+include { ALIGN_GRAPHMAP2                  } from '../../subworkflows/local/align_graphmap2'
+include { ALIGN_MINIMAP2                   } from '../../subworkflows/local/align_minimap2'
+include { BAM_SORT_INDEX_SAMTOOLS          } from '../../subworkflows/local/bam_sort_index_samtools'
+include { SHORT_VARIANT_CALLING            } from '../../subworkflows/local/short_variant_calling'
+include { STRUCTURAL_VARIANT_CALLING       } from '../../subworkflows/local/structural_variant_calling'
+include { BEDTOOLS_UCSC_BIGWIG             } from '../../subworkflows/local/bedtools_ucsc_bigwig'
+include { BEDTOOLS_UCSC_BIGBED             } from '../../subworkflows/local/bedtools_ucsc_bigbed'
+include { QUANTIFY_STRINGTIE_FEATURECOUNTS } from '../../subworkflows/local/quantify_stringtie_featurecounts'
+/* ##ALAGURAJ INCLUDE## */
+include { UNZIP_FASTQ                      } from '../../modules/local/unzip_fastq.nf'
+include { CUTADAPT_POLYA                   } from '../../modules/local/cutadapt_polya.nf'
+include { CHOPPER                          } from '../../modules/local/chopper.nf'
+include { QUANTIFY_FLAIR                   } from '../../subworkflows/local/quantify_flair'
+include { CONCAT_FASTQS                    } from '../../modules/local/concat_fastqs.nf'
+include { SQANTI3_SUBWORKFLOW              } from '../../subworkflows/local/sqanti3_subworkflow'
+include { SQANTI3_SUBWORKFLOW_FLAIR        } from '../../subworkflows/local/sqanti3_subworkflow_flair'
+
+include { SQANTI3BAMBU_SUBWORKFLOW         } from '../../subworkflows/local/sqanti3bambu_subworkflow'
+include { DIFFERENTIAL_DESEQ2_DEXSEQ       } from '../../subworkflows/local/differential_deseq2_dexseq'
+include { RNA_MODIFICATION_XPORE_M6ANET    } from '../../subworkflows/local/rna_modifications_xpore_m6anet'
+include { RNA_FUSIONS_JAFFAL               } from '../../subworkflows/local/rna_fusions_jaffal'
+
+include { ONT_DIRECTRNA_SUBWORKFLOW } from '../../subworkflows/local/ont_directrna_subworkflow'
+include { ONT_CDNA_SUBWORKFLOW } from '../../subworkflows/local/ont_cdna_subworkflow'
+include { PACBIO_CDNA_SUBWORKFLOW } from '../../subworkflows/local/pacbio_cdna_subworkflow'
+
+
+
+workflow ONT_CDNA_SUBWORKFLOW {
+    take:
+    ch_input
+
+    main:
+    if (!params.skip_demultiplexing) {
+
+        /*
+         * MODULE: Demultipexing using qcat
+         */
+        QCAT ( ch_input_path )
+        ch_fastq = Channel.empty()
+        QCAT.out.fastq
+            .flatten()
+            .map { it -> [ it, it.baseName.substring(0,it.baseName.lastIndexOf('.'))] }
+            .join(ch_sample, by: 1) // join on barcode
+            .map { it -> [ it[2], it[1], it[3], it[4], it[5], it[6] ] }
+            .set { ch_fastq }
+        ch_software_versions = ch_software_versions.mix(QCAT.out.versions.ifEmpty(null))
+    } else {
+        if (!params.skip_alignment) {
+            ch_sample
+                .map { it -> if (it[6].toString().endsWith('.gz')) [ it[0], it[6], it[2], it[1], it[4], it[5] ] }
+                .set { ch_fastq }
+        } else {
+            ch_fastq = Channel.empty()
+        }
+    }
+
+    if (params.run_nanolyse) {
+        ch_fastq
+            .map { it -> [ it[0], it[1] ] }
+            .set { ch_fastq_nanolyse }
+
+        if (!params.nanolyse_fasta) {
+            if (!isOffline()) {
+                GET_NANOLYSE_FASTA()
+                GET_NANOLYSE_FASTA.out.ch_nanolyse_fasta
+                    .set{ ch_nanolyse_fasta }
+            } else {
+                exit 1, "NXF_OFFLINE=true or -offline has been set so cannot download lambda.fasta.gz file for running NanoLyse! Please explicitly specify --nanolyse_fasta."
+            }
+        } else {
+            ch_nanolyse_fasta = file(params.nanolyse_fasta, checkIfExists: true)
+        }
+        /*
+         * MODULE: DNA contaminant removal using IsolrontNanoLyse
+         */
+        NANOLYSE ( ch_fastq_nanolyse, ch_nanolyse_fasta )
+        NANOLYSE.out.fastq
+            .join( ch_sample )
+            .map { it -> [ it[0], it[1], it[3], it[4], it[5], it[6] ]}
+            .set { ch_fastq }
+        ch_software_versions = ch_software_versions.mix(NANOLYSE.out.versions.first().ifEmpty(null))
+    }
+
+    ch_fastqc_multiqc = Channel.empty()
+    if (!params.skip_qc) {
+        /*
+         * SUBWORKFLOW: Fastq QC with Nanoplot and fastqc
+         */
+        QCFASTQ_NANOPLOT_FASTQC ( ch_fastq, params.skip_nanoplot, params.skip_fastqc)
+        ch_software_versions = ch_software_versions.mix(QCFASTQ_NANOPLOT_FASTQC.out.fastqc_version.first().ifEmpty(null))
+        ch_fastqc_multiqc    = QCFASTQ_NANOPLOT_FASTQC.out.fastqc_multiqc.ifEmpty([])
+    }
+
+    ch_samtools_multiqc = Channel.empty()
+
+    ch_sample
+        .map { it -> [ it[0], it[4] ] }
+        .set { ch_fastq_gz_tuples }
+
+    if (!params.skip_unzip){
+        UNZIP_FASTQ(ch_fastq_gz_tuples)
+        unzippedfastq = UNZIP_FASTQ.out.unzippedfastq
+        unzippedfastq.view { it -> println "DEBUG unzip: ${it}" }
+        unzippedfastq
+            .set { ch_fastq_unzipped_tuples }
+    } else {
+        ch_fastq_gz_tuples
+            .map { it -> [ it[0], it[1] ] }
+            .set { ch_fastq_unzipped_tuples }
+    }
+
+    if (!params.skip_chopper){
+        CHOPPER(ch_fastq_unzipped_tuples)
+        CHOPPER.out.chopped
+            .set { ch_fastq_chopped_tuples }
+    } else {
+        ch_fastq_unzipped_tuples
+            .map { it -> [ it[0], it[1] ] }
+            .set { ch_fastq_chopped_tuples }
+    }
+
+    if (!params.skip_cutadapt_polya){
+        // PolyA trim with cutadapt
+        CUTADAPT_POLYA(ch_fastq_chopped_tuples)
+        CUTADAPT_POLYA.out.trimmed
+            .set { ch_fastq_trimmed_tuples }
+        ch_fastq_trimmed_tuples.view { it -> println "DEBUG after PolyA: ${it}" }
+        /*Getting sampleid, genome, refgtf, polyatrimmedfastq*/
+        ch_sample
+            .map { it -> [it[0],it[5],it[6] ] }
+            .join(ch_fastq_trimmed_tuples, by: 0)
+            .set { ch_flair_input }    
+        ch_flair_input.view { it -> println "DEBUG ch_flair_input: ${it}" }
+    } else if (!params.skip_chopper) {
+        ch_sample
+            .map { it -> [it[0],it[5],it[6] ] }
+            .join(ch_fastq_chopped_tuples, by: 0)
+            .set { ch_flair_input }    
+        ch_flair_input.view { it -> println "DEBUG ch_flair_input: ${it}" }
+    } else {
+        ch_sample
+            .map { it -> [it[0],it[5],it[6] ] }
+            .join (ch_fastq_unzipped_tuples, by:0)
+            .set { ch_flair_input }    
+        ch_flair_input.view { it -> println "DEBUG ch_flair_input: ${it}" }
+    } 
+
+    if(params.quantification_method == 'flair'){
+        /*
+        * ALAGURAJ SUBWORKFLOW: Novel isoform detection with StringTie and Quantification with featureCounts
+        */
+        QUANTIFY_FLAIR(ch_flair_input)
+        ch_extended_gtf                     = QUANTIFY_FLAIR.out.flair_quantified_counts
+        ch_flair_collapse_isoformsgtf       = QUANTIFY_FLAIR.out.flair_collapse_isoformsgtf 
+        ch_flair_collapse_forsqanti         = QUANTIFY_FLAIR.out.flair_collapse_forsqanti
+        ch_flair_collapse_forsqanti.view { it -> println "DEBUG ch_flair_collapse_forsqanti: ${it}" }
+        ch_software_versions                = ch_software_versions.mix(QUANTIFY_FLAIR.out.flairquantversions.first().ifEmpty(null))
+    }
+
+    if (!params.skip_alignment) {
+
+        /*
+         * SUBWORKFLOW: Make chromosome size file and covert GTF to BED12
+         */
+        PREPARE_GENOME ( ch_fastq )
+        ch_fasta_index = PREPARE_GENOME.out.ch_fasta_index
+        ch_gtf_bed     = PREPARE_GENOME.out.ch_gtf_bed
+        ch_fasta       = PREPARE_GENOME.out.ch_fasta
+        ch_fai         = PREPARE_GENOME.out.ch_fai
+        ch_software_versions = ch_software_versions.mix(PREPARE_GENOME.out.samtools_version.first().ifEmpty(null))
+        ch_software_versions = ch_software_versions.mix(PREPARE_GENOME.out.gtf2bed_version.first().ifEmpty(null))
+        if (params.aligner == 'minimap2') {
+
+            /*
+            * SUBWORKFLOW: Align fastq files with minimap2 and sort bam files
+            */
+            ALIGN_MINIMAP2 ( ch_fasta_index, ch_fastq )
+            ch_align_sam = ALIGN_MINIMAP2.out.ch_align_sam
+            ch_index = ALIGN_MINIMAP2.out.ch_index
+            ch_software_versions = ch_software_versions.mix(ALIGN_MINIMAP2.out.minimap2_version.first().ifEmpty(null))
+        } else {
+
+            /*
+             * SUBWORKFLOW: Align fastq files with graphmap2 and sort bam files
+             */
+            ALIGN_GRAPHMAP2 ( ch_fasta_index, ch_fastq )
+            ch_align_sam = ALIGN_GRAPHMAP2.out.ch_align_sam
+            ch_index = ALIGN_GRAPHMAP2.out.ch_index
+            ch_software_versions = ch_software_versions.mix(ALIGN_GRAPHMAP2.out.graphmap2_version.first().ifEmpty(null))
+        }
+
+        /*
+        * SUBWORKFLOW: View, then  sort, and index bam files
+        */
+        BAM_SORT_INDEX_SAMTOOLS ( ch_align_sam, params.call_variants, ch_fasta )
+        ch_view_sortbam = BAM_SORT_INDEX_SAMTOOLS.out.sortbam
+        ch_software_versions = ch_software_versions.mix(BAM_SORT_INDEX_SAMTOOLS.out.samtools_versions.first().ifEmpty(null))
+        ch_samtools_multiqc  = BAM_SORT_INDEX_SAMTOOLS.out.sortbam_stats_multiqc.ifEmpty([])
+
+
+        ch_bedtools_version = Channel.empty()
+        if (!params.skip_bigwig) {
+
+            /*
+             * SUBWORKFLOW: Convert BAM -> BEDGraph -> BigWig
+             */
+            BEDTOOLS_UCSC_BIGWIG ( ch_view_sortbam )
+            ch_bedtools_version = ch_bedtools_version.mix(BEDTOOLS_UCSC_BIGWIG.out.bedtools_version.first().ifEmpty(null))
+            ch_software_versions = ch_software_versions.mix(BEDTOOLS_UCSC_BIGWIG.out.bedgraphtobigwig_version.first().ifEmpty(null))
+        }
+        if (!params.skip_bigbed) {
+
+            /*
+             * SUBWORKFLOW: Convert BAM -> BED12 -> BigBED
+             */
+            BEDTOOLS_UCSC_BIGBED ( ch_view_sortbam )
+            ch_bedtools_version = ch_bedtools_version.mix(BEDTOOLS_UCSC_BIGBED.out.bedtools_version.first().ifEmpty(null))
+            ch_software_versions = ch_software_versions.mix(BEDTOOLS_UCSC_BIGBED.out.bed12tobigbed_version.first().ifEmpty(null))
+            ch_bed12_file = BEDTOOLS_UCSC_BIGBED.out.ch_bed12
+        }
+        ch_software_versions = ch_software_versions.mix(ch_bedtools_version.first().ifEmpty(null))
+
+        ch_view_sortbam
+            .map { it -> [ it[0], it[3] ] }
+            .set { ch_sortbam }
+        ch_view_sortbam
+            .map { it -> [ it[0], it[3], it[4] ] }
+            .set { ch_nanopolish_sortbam }
+    } else {
+        ch_sample
+            .map { it -> if (it[6].toString().endsWith('.bam')) [ it[0], it[6] ] }
+            .set { ch_sample_bam }
+        BAM_RENAME ( ch_sample_bam )
+        ch_sortbam = BAM_RENAME.out.bam
+    }
+
+    ch_featurecounts_gene_multiqc       = Channel.empty()
+    ch_featurecounts_transcript_multiqc = Channel.empty()
+    if (!params.skip_quantification && (params.protocol == 'cDNA' || params.protocol == 'directRNA')) {
+
+        // Check that reference genome and annotation are the same for all samples if perfoming quantification
+        // Check if we have replicates and multiple conditions in the input samplesheet
+        REPLICATES_EXIST    = false
+        MULTIPLE_CONDITIONS = false
+        ch_sample.map{ it[2] }.unique().toList().set { fastas }
+        ch_sample.map{ it[3] }.unique().toList().set { gtfs }
+        // BUG: ".val" halts the pipeline ///////////////////////
+        //  if ( gtfs.map{it[0]} == false || fastas.map{it[0]} == false || gtfs.size().val != 1 || fasta.size().val != 1 ) {
+        //      exit 1, """Quantification can only be performed if all samples in the samplesheet have the same reference fasta and GTF file."
+        //              Please specify the '--skip_quantification' parameter if you wish to skip these steps."""
+        //  }
+        //  REPLICATES_EXIST    = ch_sample.map { it -> it[0].split('_')[-1].replaceAll('R','').toInteger() }.max().val > 1
+        //  MULTIPLE_CONDITIONS = ch_sample.map { it -> it[0].split('_')[0..-2].join('_') }.unique().count().val > 1
+
+        ch_r_version = Channel.empty()
+        if (params.quantification_method == 'bambu') {
+            ch_sample
+                .map { it -> [ it[2], it[3] ]}
+                .unique()
+                .set { ch_sample_annotation }
+            /*
+             * MODULE: Quantification and novel isoform detection with bambu
+             */
+            BAMBU ( ch_sample_annotation, ch_sortbam.collect{ it [1] } )
+            ch_gene_counts       = BAMBU.out.ch_gene_counts
+            ch_transcript_counts = BAMBU.out.ch_transcript_counts
+            ch_extended_gtf      = BAMBU.out.ch_extended_gtf
+            ch_software_versions = ch_software_versions.mix(BAMBU.out.versions.first().ifEmpty(null))
+        } 
+
+
+        if (params.quantification_method == 'bambu') {
+            /*
+             * MODULE: sqanti3 qc
+             */
+            SQANTI3BAMBU_SUBWORKFLOW ( ch_sample, ch_extended_gtf)
+            ch_sqanti3_report       = SQANTI3BAMBU_SUBWORKFLOW.out.ch_sqanti3_report
+            ch_software_versions = ch_software_versions.mix(SQANTI3BAMBU_SUBWORKFLOW.out.sqanti3_version.first().ifEmpty(null))
+        }
+        if(params.quantification_method == 'stringtie2') {
+            /*
+             * SUBWORKFLOW: Novel isoform detection with StringTie and Quantification with featureCounts
+             */
+            QUANTIFY_STRINGTIE_FEATURECOUNTS( ch_sample, ch_sortbam )
+            ch_gene_counts                      = QUANTIFY_STRINGTIE_FEATURECOUNTS.out.ch_gene_counts
+            ch_transcript_counts                = QUANTIFY_STRINGTIE_FEATURECOUNTS.out.ch_transcript_counts
+            ch_software_versions  = ch_software_versions.mix(QUANTIFY_STRINGTIE_FEATURECOUNTS.out.stringtie2_version.first().ifEmpty(null))
+            ch_software_versions        = ch_software_versions.mix(QUANTIFY_STRINGTIE_FEATURECOUNTS.out.featurecounts_version.first().ifEmpty(null))
+            ch_featurecounts_gene_multiqc       = QUANTIFY_STRINGTIE_FEATURECOUNTS.out.featurecounts_gene_multiqc.ifEmpty([])
+            ch_featurecounts_transcript_multiqc = QUANTIFY_STRINGTIE_FEATURECOUNTS.out.featurecounts_transcript_multiqc.ifEmpty([])
+        }
+    }
+
+}

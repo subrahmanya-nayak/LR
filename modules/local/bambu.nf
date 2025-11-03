@@ -1,0 +1,37 @@
+process BAMBU {
+    label 'process_medium'
+
+    conda "conda-forge::r-base=4.4 bioconda::bioconductor-bambu"
+    container "${ workflow.containerEngine == 'singularity' && !task.ext.singularity_pull_docker_container ?
+        'https://depot.galaxyproject.org/singularity/bioconductor-bambu:3.4.0--r43hf17093f_0' :
+        'quay.io/biocontainers/bioconductor-bambu:3.4.0--r43hf17093f_0' }"
+
+    input:
+    tuple path(fasta), path(gtf)
+    path bams
+
+    output:
+    path "counts_gene.txt"         , emit: ch_gene_counts
+    path "counts_transcript.txt"   , emit: ch_transcript_counts
+    path "extended_annotations.gtf", emit: ch_extended_gtf
+    path "versions.yml"            , emit: versions
+
+    when:
+    task.ext.when == null || task.ext.when
+
+    script:
+    """
+    cat <<-END_VERSIONS > versions.yml
+    "${task.process}":
+        r-base: \$(echo \$(R --version 2>&1) | sed 's/^.*R version //; s/ .*\$//')
+        bioconductor-bambu: \$(Rscript -e "library(bambu); cat(as.character(packageVersion('bambu')))")
+        bioconductor-bsgenome: \$(Rscript -e "library(BSgenome); cat(as.character(packageVersion('BSgenome')))")
+        xgboost: \$(Rscript -e "library(xgboost); cat(as.character(packageVersion('xgboost')))")
+    END_VERSIONS
+    run_bambu.r \\
+        --tag=. \\
+        --ncore=$task.cpus \\
+        --annotation=$gtf \\
+        --fasta=$fasta $bams
+    """
+}

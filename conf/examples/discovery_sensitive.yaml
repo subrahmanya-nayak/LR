@@ -1,0 +1,48 @@
+# Sensitive Novel Transcript Discovery Configuration
+#
+# This configuration maximizes sensitivity for discovering novel transcripts
+# at the cost of potentially higher false positive rates and longer runtime.
+#
+# Best for: Exploratory analysis, non-model organisms, poorly annotated genomes
+# Validate: yamllint -d relaxed discovery_sensitive.yaml
+
+# Configuration metadata
+config_version: "1.0.0"
+config_name: "discovery_sensitive"
+config_description: "Sensitive novel transcript discovery with permissive thresholds"
+
+# Override defaults for maximum sensitivity
+bambu:
+  novel_discovery: true
+  min_read_support: 1               # Accept single-read support
+  min_read_fraction: 0.01           # Very low fraction requirement
+  max_distance: 50                  # Allow longer extensions
+  track_reads: true                 # Track reads for debugging
+
+flair:
+  collapse:
+    stringent: false                # Use permissive collapsing
+    support_threshold: 1            # Single read support
+    
+  correct:
+    stringent: false                # Permissive correction
+    support_threshold: 1            # Single read support
+    
+chopper:
+  min_quality: 7                    # Lower quality threshold
+  min_length: 200                   # Shorter minimum length
+  max_length: null                  # No upper limit
+
+minimap2:
+  secondary_alignments: 10          # More secondary alignments
+  bandwidth: 800                    # Wider bandwidth for alignment
+
+sqanti3:
+  coverage_threshold: 0.8           # Lower coverage requirement
+  skip_orphan: false               # Include orphan analysis
+  
+# Comments for users:
+# - Expect longer runtime due to increased sensitivity
+# - Higher memory usage from tracking more transcripts
+# - Requires manual filtering of results
+# - Good for initial discovery phase

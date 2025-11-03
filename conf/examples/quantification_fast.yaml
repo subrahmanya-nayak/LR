@@ -1,0 +1,55 @@
+# Fast Quantification Configuration  
+#
+# This configuration prioritizes speed for quantification of known transcripts
+# with minimal novel discovery. Good for production analysis with well-annotated genomes.
+#
+# Best for: Known transcript quantification, time-sensitive analysis, large datasets
+# Validate: yamllint -d relaxed quantification_fast.yaml
+
+# Configuration metadata
+config_version: "1.0.0"
+config_name: "quantification_fast"
+config_description: "Fast quantification with stringent filters and no novel discovery"
+
+# Disable expensive novel discovery
+bambu:
+  novel_discovery: false            # Skip novel transcript discovery
+  track_reads: false               # Don't track individual reads
+  min_mapping_quality: 10          # Higher mapping quality threshold
+
+flair:
+  align:
+    quality_cutoff: 10              # Higher quality cutoff
+    coverage_cutoff: 5              # Higher coverage requirement
+    
+  collapse:
+    stringent: true                 # Use stringent mode for speed
+    support_threshold: 5            # Require higher support
+    
+  quantify:
+    trust_ends: true                # Trust annotation ends
+    generate_map: false             # Skip read mapping generation
+
+minimap2:
+  secondary_alignments: 0           # Skip secondary alignments
+  bandwidth: 200                    # Narrow bandwidth for speed
+  max_intron_length: 100000        # Limit intron search space
+
+chopper:
+  min_quality: 12                   # Higher quality for cleaner data
+  min_length: 300                   # Longer minimum length
+
+sqanti3:
+  skip_orphan: true                # Skip orphan analysis
+  coverage_threshold: 0.95          # High coverage requirement
+
+# Speed optimizations
+stringtie:
+  min_abundance: 1.0                # Higher abundance threshold
+  min_junction_coverage: 3          # Higher junction support
+
+# Comments for users:
+# - Fastest runtime for known transcript analysis
+# - May miss novel isoforms and lowly expressed transcripts  
+# - Good for comparative studies with same reference
+# - Suitable for clinical/diagnostic applications
